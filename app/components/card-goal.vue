@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { useApiGoals, type IGoal } from '~/composables/api/goals';
-import { ref, computed } from 'vue';
+import { useApiGoals, type IGoal, type IGoalProgress } from '~/composables/api/goals';
+import { ref, computed, onMounted } from 'vue';
 import { useApiCheers } from '~/composables/api/cheers';
 import { useApiComments } from '~/composables/api/comments';
 import { useApiUsers } from '~/composables/api/users';
+import { sanitizeMentionsForPayload, useMentionTokens } from '~/composables/mention-tokens';
 
 const config = useRuntimeConfig();
 const appBaseURL = config.public.appBase;
+
+const props = defineProps<{
+  initialCommentsOpen?: boolean
+  initialProgressId?: string
+}>();
 
 const goal = defineModel<IGoal>('goal');
 
@@ -76,24 +82,32 @@ const deleteGoal = async () => {
  * Comments Section
  */
 const isCommentsModalOpen = ref(false);
+const selectedProgressId = ref<string | null>(props.initialProgressId ?? null);
 const inputComment = ref('');
 const isCommenting = ref(false);
+
+const resolveProgress = (progressId?: string, fallback?: IGoalProgress | null) => {
+  if (fallback) return fallback;
+  if (!progressId) return undefined;
+  return goal.value?.progress?.find(p => p._id === progressId);
+};
+
+onMounted(() => {
+  if (props.initialCommentsOpen) {
+    isCommentsModalOpen.value = true;
+  }
+});
 
 type Trigger = '@' | '#'
 
 interface MentionOption {
   _id: string
   label: string
+  avatar_url?: string
   link?: string
 }
 
-const tagOptions = ref<MentionOption[]>([]);
 const userOptions = ref<MentionOption[]>([]);
-
-const lookup = computed<Record<Trigger, Record<string, string | undefined>>>(() => ({
-  '@': Object.fromEntries(userOptions.value.map(u => [u.label.toLowerCase(), u.link])),
-  '#': Object.fromEntries(tagOptions.value.map(t => [t.label.toLowerCase(), t.link])),
-}));
 
 const tokenizedComments = computed(() =>
   goal.value?.comments.map((_, index) =>
@@ -102,7 +116,7 @@ const tokenizedComments = computed(() =>
 );
 
 const isMentionLoading = ref(false);
-const mentions = ref([]);
+const mentions = ref<MentionOption[]>([]);
 const onSearchMention = async (payload: { trigger: Trigger; query: string }) => {
   isMentionLoading.value = true;
 
@@ -128,48 +142,78 @@ const openCommentsModal = () => {
 
 const onComment = async () => {
   if (isCommenting.value) return;
-  isCommenting.value = true;
+  const trimmed = inputComment.value.trim();
+  if (!trimmed || !goal.value) return;
 
-  if (!goal.value) return;
+  isCommenting.value = true;
+  const cleanMentions = sanitizeMentionsForPayload(trimmed, mentions.value);
 
   try {
-    await useApiComments().create({
+    const res = await useApiComments().create({
       goal_id: goal.value?._id,
       created_by_id: myUser.value?._id,
-      comment: inputComment.value,
-      mentions: mentions.value,
+      comment: trimmed,
+      mentions: cleanMentions,
     });
 
-    goal.value.comments.pop();
+    const createdId = res?._id ?? res?.inserted_id;
+    if (goal.value.comments.length >= 2) {
+      goal.value.comments.pop();
+    }
     goal.value.comments.unshift({
+      _id: createdId,
       goal_id: goal.value._id,
-      comment: inputComment.value,
-      mentions: mentions.value,
+      comment: trimmed,
+      mentions: cleanMentions,
+      created_by_id: myUser.value?._id,
       created_by: myUser.value ?? undefined,
       created_at: new Date(),
     });
 
     goal.value.total_comments++;
     inputComment.value = '';
+    mentions.value = [];
   } catch (error) {
-    isCommenting.value = false;
+    handleError(error);
   } finally {
     isCommenting.value = false;
   }
 };
 
-const onTypingComment = (e: KeyboardEvent) => {
-  if (e.key.length !== 1) return;
+const deletingCommentId = ref<string | null>(null);
 
-  isMentionLoading.value = true;
+const canDeleteComment = (comment?: { _id?: string; created_by_id?: string; created_by?: IUser }) => {
+  if (!myUser.value?._id || !comment?._id) return false;
+  const authorId = comment.created_by?._id ?? comment.created_by_id;
+  return Boolean(authorId && myUser.value._id === authorId);
 };
 
-const isShowSuggestions = ref();
+const onDeleteComment = async (comment: { _id?: string; created_by_id?: string; created_by?: IUser }) => {
+  if (!comment._id || !canDeleteComment(comment) || deletingCommentId.value) return;
+  deletingCommentId.value = comment._id;
+
+  try {
+    await useApiComments().remove(comment._id);
+    if (goal.value) {
+      goal.value.comments = goal.value.comments.filter(c => c._id !== comment._id);
+      goal.value.total_comments = Math.max(0, (goal.value.total_comments ?? 1) - 1);
+    }
+    toast('Comment deleted.', { color: 'success' });
+  } catch (error) {
+    handleError(error);
+    toast('Unable to delete comment.', { color: 'danger' });
+  } finally {
+    deletingCommentId.value = null;
+  }
+};
+
+const isShowSuggestions = ref(false);
 const showSuggestions = (val: boolean) => {
   isShowSuggestions.value = val;
 };
 
 const onEnterComment = (e: KeyboardEvent) => {
+  if (e.key !== 'Enter') return;
   if (e.shiftKey || isShowSuggestions.value) return;
   e.preventDefault();
   onComment();
@@ -200,10 +244,6 @@ const isWithin7Days = (createdAt: string | Date) => {
   const diffInDays = (now.getTime() - created.getTime()) / (1000 * 60 * 60 * 24);
 
   return diffInDays <= 7;
-};
-
-const generateMentionLink = () => {
-//
 };
 </script>
 
@@ -282,6 +322,30 @@ const generateMentionLink = () => {
       <div class="w-full bg-gray-200 object-cover">
         <img :src="goal?.thumbnail_url" alt="">
       </div>
+      <p
+        v-if="goal?.thumbnail_source?.source === 'unsplash' && goal?.thumbnail_source?.photographer_name"
+        data-cy="unsplash-attribution"
+        class="px-4 pt-1.5 text-[11px] text-slate-400"
+      >
+        Photo by
+        <a
+          :href="`${goal.thumbnail_source.photographer_url || 'https://unsplash.com'}${(goal.thumbnail_source.photographer_url || '').includes('?') ? '&' : '?'}utm_source=thinkaction&utm_medium=referral`"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="underline hover:text-slate-600"
+        >
+          {{ goal.thumbnail_source.photographer_name }}
+        </a>
+        on
+        <a
+          href="https://unsplash.com/?utm_source=thinkaction&utm_medium=referral"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="underline hover:text-slate-600"
+        >
+          Unsplash
+        </a>
+      </p>
 
       <div
         v-if="goal?.status === 'achieved'"
@@ -370,14 +434,24 @@ const generateMentionLink = () => {
         <div class="text-sm border-t border-gray-200 mt-2 flex flex-col gap-2">
           <p v-if="goal?.comments?.length || myUser" class="mt-2 text-slate-900 font-bold">Comments</p>
 
-          <div v-for="(comment, index) in tokenizedComments" :key="index" class="flex items-start gap-2">
+          <div
+            v-for="(comment, index) in tokenizedComments"
+            :key="goal?.comments[index]?._id ?? index"
+            data-cy="comment-item"
+            class="flex items-start gap-2"
+          >
             <avatar :size="24" :user="goal?.comments[index]?.created_by" />
-            <div class="flex flex-col">
+            <div class="flex flex-col flex-1 min-w-0">
               <p class="space-x-1">
                 <span class="font-semibold">{{ goal?.comments[index]?.created_by?.username }}</span>
                 <span class="text-slate-700 whitespace-pre-wrap">
                   <template v-for="(t, i) in comment" :key="i">
-                    <router-link v-if="t.type === 'mention' && t.link" :to="t.link" style="color: #007bff;">
+                    <router-link
+                      v-if="t.type === 'mention' && t.link"
+                      :to="t.link"
+                      data-cy="mention-link"
+                      class="text-blue-600 hover:underline"
+                    >
                       {{ t.text }}
                     </router-link>
                     <span v-else>
@@ -390,7 +464,39 @@ const generateMentionLink = () => {
               <span class="text-xs text-slate-400">
                 <client-only>{{ timeAgo(goal?.comments[index]?.created_at) }}</client-only>
               </span>
+
+              <div
+                v-if="resolveProgress(goal?.comments[index]?.progress_id, goal?.comments[index]?.progress)"
+                data-cy="comment-progress-embed"
+                class="mt-1.5 p-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center gap-2 max-w-full"
+              >
+                <img
+                  v-if="resolveProgress(goal?.comments[index]?.progress_id, goal?.comments[index]?.progress)?.thumbnail_url || resolveProgress(goal?.comments[index]?.progress_id, goal?.comments[index]?.progress)?.media_url"
+                  :src="resolveProgress(goal?.comments[index]?.progress_id, goal?.comments[index]?.progress)?.thumbnail_url || resolveProgress(goal?.comments[index]?.progress_id, goal?.comments[index]?.progress)?.media_url"
+                  alt="Progress thumbnail"
+                  class="w-10 h-10 rounded object-cover shrink-0"
+                >
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs text-slate-700 line-clamp-2">
+                    {{ resolveProgress(goal?.comments[index]?.progress_id, goal?.comments[index]?.progress)?.caption }}
+                  </p>
+                  <p class="text-[11px] text-slate-400">
+                    {{ dateProgress(resolveProgress(goal?.comments[index]?.progress_id, goal?.comments[index]?.progress)?.created_at) }}
+                  </p>
+                </div>
+              </div>
             </div>
+            <button
+              v-if="canDeleteComment(goal?.comments[index])"
+              type="button"
+              aria-label="Delete comment"
+              data-cy="delete-comment-btn"
+              :disabled="deletingCommentId === goal?.comments[index]?._id"
+              class="ml-auto shrink-0 p-1 text-slate-400 hover:text-red-600 transition-colors disabled:opacity-50"
+              @click="onDeleteComment(goal?.comments[index]!)"
+            >
+              <span class="i-lucide:trash-2 text-base" />
+            </button>
           </div>
           <p
             v-if="goal && goal.total_comments > 1"
@@ -401,7 +507,7 @@ const generateMentionLink = () => {
           </p>
         </div>
         <form v-if="myUser" class="flex justify-between gap-2" @submit.prevent="onComment">
-          <base-mention
+          <mention-input
             v-model="inputComment"
             class="flex-1"
             placeholder="Add a comment..."
@@ -410,11 +516,10 @@ const generateMentionLink = () => {
             @show-suggestions="showSuggestions"
             @update:mentions="mentions = $event"
             @search="onSearchMention"
-            @keydown="onTypingComment"
-            @keydown.enter="onEnterComment"
+            @keydown="onEnterComment"
           />
           <div class="self-end">
-            <base-button type="submit" variant="text" color="primary">
+            <base-button type="submit" variant="text" color="primary" data-cy="post-comment-btn">
               <span class="text-xs">POST</span>
             </base-button>
           </div>
@@ -422,7 +527,11 @@ const generateMentionLink = () => {
       </div>
     </div>
 
-    <goal-comments v-model:goal="goal" v-model:is-open="isCommentsModalOpen" />
+    <goal-comments
+      v-model:goal="goal"
+      v-model:is-open="isCommentsModalOpen"
+      v-model:progress-id="selectedProgressId"
+    />
     <goal-share :is-open="isSharePopupOpen" :goal-link="goalShareLink" @close="closeSharePopup" />
   </div>
 </template>

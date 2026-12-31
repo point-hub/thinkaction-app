@@ -102,6 +102,19 @@ function closeModal(): void {
   progress.value = 0;
 }
 
+function onCommentProgress(): void {
+  const story = currentStory.value;
+  if (!story?.goal_id || !story?._id) return;
+  closeModal();
+  navigateTo({
+    path: `/goals/${story.goal_id}`,
+    query: {
+      open_comments: '1',
+      progress_id: story._id,
+    },
+  });
+}
+
 /* ------------------------------------------------------------------
  * Image Events
  * ------------------------------------------------------------------ */
@@ -210,9 +223,25 @@ const isWithin7Days = (createdAt: string | Date) => {
         </div>
       </div>
 
-      <nuxt-link :to="`/goals/${currentStory?.goal_id}`" class="z-100 text-center py-1 px-2 absolute bottom-0 w-full bg-slate-600 text-white text-sm line-clamp-5 opacity-75 flex items-center line-height-relaxed">
-        {{ currentStory?.caption }}
-      </nuxt-link>
+      <div class="z-100 absolute bottom-0 inset-x-0 p-2 bg-slate-900/75 flex items-end justify-between gap-2">
+        <nuxt-link
+          :to="`/goals/${currentStory?.goal_id}`"
+          class="flex-1 min-w-0 text-white text-sm line-clamp-3 line-height-relaxed"
+          @click.stop="closeModal"
+        >
+          {{ currentStory?.caption }}
+        </nuxt-link>
+        <button
+          v-if="myUser && currentStory?.goal_id && currentStory?._id"
+          type="button"
+          aria-label="Comment on progress"
+          data-cy="story-comment-btn"
+          class="shrink-0 flex items-center justify-center w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white transition"
+          @click.stop="onCommentProgress"
+        >
+          <span class="i-lucide:message-circle text-2xl" />
+        </button>
+      </div>
 
       <img
         v-show="!isWaitingForImage"

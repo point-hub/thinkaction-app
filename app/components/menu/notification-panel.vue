@@ -14,6 +14,7 @@ const showSidebar = defineModel('show-sidebar', {
 });
 
 onMounted(async () => {
+  if (!userId) return;
   await subscribe();
 });
 
@@ -39,18 +40,19 @@ const notifications = ref<INotifications>();
 
 onMounted(async () => {
   const { user: authUser } = useAuth();
+  if (!authUser.value?._id) return;
 
   systemNotifications.value = await apiNotifications.retrieveAll({
     filter: {
       type: 'system',
-      recipient_id: authUser.value?._id,
+      recipient_id: authUser.value._id,
     },
     sort: '-created_at',
   });
 
   notifications.value = await apiNotifications.retrieveAll({
     filter: {
-      recipient_id: authUser.value?._id,
+      recipient_id: authUser.value._id,
     },
     sort: '-created_at',
   });

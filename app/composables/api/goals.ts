@@ -5,6 +5,8 @@ export interface IGoalComment {
   _id?: string
   goal_id?: string
   parent_id?: string
+  progress_id?: string
+  progress?: IGoalProgress | null
   comment?: string
   mentions?: {
     _id: string
@@ -13,6 +15,7 @@ export interface IGoalComment {
   }[]
   created_at?: Date
   updated_at?: Date
+  created_by_id?: string
   created_by?: IUser
 }
 
@@ -26,6 +29,13 @@ export interface IGoalProgress {
   created_by?: IUser
 }
 
+export interface IThumbnailSource {
+  source: 'unsplash' | 'upload'
+  unsplash_photo_id?: string
+  photographer_name?: string
+  photographer_url?: string
+}
+
 export interface IGoal {
   _id?: string
   specific?: string
@@ -35,6 +45,7 @@ export interface IGoal {
   time?: Date
   visibility?: 'public' | 'private' | 'supporters'
   thumbnail_url?: string
+  thumbnail_source?: IThumbnailSource
   status?: 'achieved' | 'in-progress' | 'failed'
   progress?: IGoalProgress[]
   // Cheers

@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { useApiGoals } from '~/composables/api/goals';
+import { useApiGoals, type IGoal } from '~/composables/api/goals';
+import { useApiUnsplash } from '~/composables/api/unsplash';
 import { useFormGoalCreate } from '~/composables/form/goal/create';
 
 const { user: myUser } = useAuth();
+const apiUnsplash = useApiUnsplash();
 
-const { form, formErrors, resetForm, resetFormErrors } = useFormGoalCreate();
+const { form, resetForm, resetFormErrors } = useFormGoalCreate();
 
 const options = [
   {
@@ -79,25 +81,33 @@ const onPost = async () => {
       });
     }
 
-    await useApiGoals().create(form.value as IUser);
+    const payload: Partial<IGoal> = {
+      specific: form.value.specific,
+      measurable: form.value.measurable,
+      relevant: form.value.relevant,
+      achievable: form.value.achievable,
+      time: form.value.time,
+      visibility: form.value.visibility,
+      thumbnail_url: form.value.thumbnail_url,
+      ...(form.value.thumbnail_source ? { thumbnail_source: form.value.thumbnail_source } : {}),
+    };
+
+    const unsplashSource = form.value.thumbnail_source;
+    const downloadLocation = form.value.unsplash_download_location;
+
+    await useApiGoals().create(payload);
+
+    if (
+      unsplashSource?.source === 'unsplash'
+      && unsplashSource.unsplash_photo_id
+      && downloadLocation
+    ) {
+      void apiUnsplash.trackDownload(unsplashSource.unsplash_photo_id, downloadLocation);
+    }
+
     toast('Posting success.', { color: 'success' });
     resetForm();
     resetFormErrors();
-
-    // Calculate the number of milliseconds in 7 days
-    const sevenDaysInMilliseconds = 7 * 24 * 60 * 60 * 1000;
-
-    // Add 7 days to the current date's timestamp
-    const sevenDaysLater = new Date(new Date().getTime() + sevenDaysInMilliseconds);
-
-    form.value.specific = '';
-    form.value.measurable = '';
-    form.value.relevant = '';
-    form.value.achievable = '';
-    form.value.time = sevenDaysLater;
-    form.value.visibility = 'public';
-    form.value.thumbnail_url = '';
-    form.value.thumbnail_blob = null;
 
     navigateTo('/');
   } catch (error) {
@@ -154,7 +164,7 @@ const onBack = () => {
                 class="rounded-xl w-full p-4 transition-all duration-300 flex items-start gap-4"
               >
                 <div class="shrink-0 pt-1">
-                  <base-icon :icon="option.icon" class="text-2xl" :class="[checked ? 'text-white' : option.color]" />
+                  <span :class="[option.icon, 'text-2xl', checked ? 'text-white' : option.color]" />
                 </div>
 
                 <div class="flex flex-col flex-1">
@@ -165,10 +175,7 @@ const onBack = () => {
                 </div>
 
                 <div v-if="checked" class="shrink-0 pt-1">
-                  <base-icon
-                    icon="i-heroicons:check-circle-20-solid"
-                    class="text-2xl text-white transition-opacity duration-300"
-                  />
+                  <span class="i-heroicons:check-circle-20-solid text-2xl text-white transition-opacity duration-300" />
                 </div>
               </div>
             </div>

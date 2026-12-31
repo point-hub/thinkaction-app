@@ -1,9 +1,12 @@
 import type { IPagination } from '~/types/global';
+import type { IGoalProgress } from './goals';
 
 export interface IComment {
   _id?: string
   goal_id?: string
   parent_id?: string // null = top level comment
+  progress_id?: string
+  progress?: IGoalProgress | null
   comment?: string
   mentions?: {
     _id: string
@@ -27,7 +30,7 @@ export const useApiComments = () => {
   const baseURL = config.public.apiBase;
 
   const create = async (payload: Partial<IComment>) => {
-    return await useApiClientFetch<IComment>('/comments', {
+    return await useApiClientFetch<IComment & { inserted_id?: string }>('/comments', {
       baseURL,
       method: 'POST',
       body: payload,
