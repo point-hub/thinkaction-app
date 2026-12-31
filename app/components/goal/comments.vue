@@ -263,6 +263,7 @@ const onEnter = (e: KeyboardEvent) => {
       @click.self="closeModal"
     >
       <div
+        data-cy="comments-modal"
         class="bg-white w-full max-w-lg rounded-t-2xl lg:rounded-2xl
                p-4 max-h-[80vh] flex flex-col"
       >

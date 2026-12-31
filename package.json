@@ -10,7 +10,12 @@
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
     "lint": "eslint .",
-    "lint:fix": "eslint . --fix"
+    "lint:fix": "eslint . --fix",
+    "test:e2e:build": "nuxt build",
+    "test:e2e:serve": "nuxt preview --port 4173 --host 127.0.0.1",
+    "test:e2e": "start-server-and-test test:e2e:serve http://127.0.0.1:4173 'cypress run'",
+    "test:e2e:full": "nuxt build && bun run test:e2e",
+    "test:e2e:open": "cypress open"
   },
   "dependencies": {
     "@ably/chat": "^1.1.1",
@@ -25,6 +30,8 @@
     "vue-router": "^4.6.4"
   },
   "devDependencies": {
+    "@badeball/cypress-cucumber-preprocessor": "^28.0.1",
+    "@bahmutov/cypress-esbuild-preprocessor": "^2.2.8",
     "@nuxt/eslint": "^1.13.0",
     "@point-hub/preset-papp-icon": "^0.0.12",
     "@types/qs": "^6.14.0",
@@ -32,8 +39,15 @@
     "@unocss/preset-wind4": "^66.6.0",
     "@vueuse/core": "^14.1.0",
     "@vueuse/nuxt": "^14.1.0",
+    "cypress": "^16.7.0",
+    "cypress-mochawesome-reporter": "^5.0.0",
     "eslint": "^9.39.2",
+    "start-server-and-test": "^3.0.14",
     "typescript": "^5.9.3",
     "unocss": "^66.6.0"
-  }
+  },
+  "trustedDependencies": [
+    "cypress",
+    "esbuild"
+  ]
 }
