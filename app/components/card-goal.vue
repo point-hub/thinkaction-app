@@ -4,6 +4,7 @@ import { ref, computed } from 'vue';
 import { useApiCheers } from '~/composables/api/cheers';
 import { useApiComments } from '~/composables/api/comments';
 import { useApiUsers } from '~/composables/api/users';
+import { sanitizeMentionsForPayload, useMentionTokens } from '~/composables/mention-tokens';
 
 const config = useRuntimeConfig();
 const appBaseURL = config.public.appBase;
@@ -84,16 +85,11 @@ type Trigger = '@' | '#'
 interface MentionOption {
   _id: string
   label: string
+  avatar_url?: string
   link?: string
 }
 
-const tagOptions = ref<MentionOption[]>([]);
 const userOptions = ref<MentionOption[]>([]);
-
-const lookup = computed<Record<Trigger, Record<string, string | undefined>>>(() => ({
-  '@': Object.fromEntries(userOptions.value.map(u => [u.label.toLowerCase(), u.link])),
-  '#': Object.fromEntries(tagOptions.value.map(t => [t.label.toLowerCase(), t.link])),
-}));
 
 const tokenizedComments = computed(() =>
   goal.value?.comments.map((_, index) =>
@@ -102,7 +98,7 @@ const tokenizedComments = computed(() =>
 );
 
 const isMentionLoading = ref(false);
-const mentions = ref([]);
+const mentions = ref<MentionOption[]>([]);
 const onSearchMention = async (payload: { trigger: Trigger; query: string }) => {
   isMentionLoading.value = true;
 
@@ -128,19 +124,18 @@ const openCommentsModal = () => {
 
 const onComment = async () => {
   if (isCommenting.value) return;
-  isCommenting.value = true;
+  const trimmed = inputComment.value.trim();
+  if (!trimmed || !goal.value) return;
 
-  if (!goal.value) {
-    isCommenting.value = false;
-    return;
-  }
+  isCommenting.value = true;
+  const cleanMentions = sanitizeMentionsForPayload(trimmed, mentions.value);
 
   try {
     const res = await useApiComments().create({
       goal_id: goal.value?._id,
       created_by_id: myUser.value?._id,
-      comment: inputComment.value,
-      mentions: mentions.value,
+      comment: trimmed,
+      mentions: cleanMentions,
     });
 
     const createdId = res?._id ?? res?.inserted_id;
@@ -150,8 +145,8 @@ const onComment = async () => {
     goal.value.comments.unshift({
       _id: createdId,
       goal_id: goal.value._id,
-      comment: inputComment.value,
-      mentions: mentions.value,
+      comment: trimmed,
+      mentions: cleanMentions,
       created_by_id: myUser.value?._id,
       created_by: myUser.value ?? undefined,
       created_at: new Date(),
@@ -159,8 +154,9 @@ const onComment = async () => {
 
     goal.value.total_comments++;
     inputComment.value = '';
+    mentions.value = [];
   } catch (error) {
-    isCommenting.value = false;
+    handleError(error);
   } finally {
     isCommenting.value = false;
   }
@@ -193,18 +189,13 @@ const onDeleteComment = async (comment: { _id?: string; created_by_id?: string; 
   }
 };
 
-const onTypingComment = (e: KeyboardEvent) => {
-  if (e.key.length !== 1) return;
-
-  isMentionLoading.value = true;
-};
-
-const isShowSuggestions = ref();
+const isShowSuggestions = ref(false);
 const showSuggestions = (val: boolean) => {
   isShowSuggestions.value = val;
 };
 
 const onEnterComment = (e: KeyboardEvent) => {
+  if (e.key !== 'Enter') return;
   if (e.shiftKey || isShowSuggestions.value) return;
   e.preventDefault();
   onComment();
@@ -235,10 +226,6 @@ const isWithin7Days = (createdAt: string | Date) => {
   const diffInDays = (now.getTime() - created.getTime()) / (1000 * 60 * 60 * 24);
 
   return diffInDays <= 7;
-};
-
-const generateMentionLink = () => {
-//
 };
 </script>
 
@@ -441,7 +428,12 @@ const generateMentionLink = () => {
                 <span class="font-semibold">{{ goal?.comments[index]?.created_by?.username }}</span>
                 <span class="text-slate-700 whitespace-pre-wrap">
                   <template v-for="(t, i) in comment" :key="i">
-                    <router-link v-if="t.type === 'mention' && t.link" :to="t.link" style="color: #007bff;">
+                    <router-link
+                      v-if="t.type === 'mention' && t.link"
+                      :to="t.link"
+                      data-cy="mention-link"
+                      class="text-blue-600 hover:underline"
+                    >
                       {{ t.text }}
                     </router-link>
                     <span v-else>
@@ -476,7 +468,7 @@ const generateMentionLink = () => {
           </p>
         </div>
         <form v-if="myUser" class="flex justify-between gap-2" @submit.prevent="onComment">
-          <base-mention
+          <mention-input
             v-model="inputComment"
             class="flex-1"
             placeholder="Add a comment..."
@@ -485,11 +477,10 @@ const generateMentionLink = () => {
             @show-suggestions="showSuggestions"
             @update:mentions="mentions = $event"
             @search="onSearchMention"
-            @keydown="onTypingComment"
-            @keydown.enter="onEnterComment"
+            @keydown="onEnterComment"
           />
           <div class="self-end">
-            <base-button type="submit" variant="text" color="primary">
+            <base-button type="submit" variant="text" color="primary" data-cy="post-comment-btn">
               <span class="text-xs">POST</span>
             </base-button>
           </div>

@@ -3,6 +3,7 @@ import type { IGoal } from '~/composables/api/goals';
 import { ref, computed, watch } from 'vue';
 import { useApiComments, type IComment } from '~/composables/api/comments';
 import { useApiUsers } from '~/composables/api/users';
+import { sanitizeMentionsForPayload, useMentionTokens } from '~/composables/mention-tokens';
 
 /* =====================
  * Models & APIs
@@ -44,12 +45,14 @@ type Trigger = '@' | '#'
 interface MentionOption {
   _id: string
   label: string
+  avatar_url?: string
   link?: string
 }
 
 const userOptions = ref<MentionOption[]>([]);
 const mentions = ref<MentionOption[]>([]);
 const isMentionLoading = ref(false);
+const isShowSuggestions = ref(false);
 
 /* =====================
  * Tokenized comments
@@ -141,11 +144,6 @@ const onSearchMention = async (payload: { trigger: Trigger; query: string }) => 
   isMentionLoading.value = false;
 };
 
-const onTypingComment = (e: KeyboardEvent) => {
-  if (e.key.length !== 1) return;
-  isMentionLoading.value = true;
-};
-
 /* =====================
  * Comment submit
  * ===================== */
@@ -154,22 +152,26 @@ const isCommenting = ref(false);
 
 const onComment = async () => {
   if (isCommenting.value || !goal.value) return;
+  const trimmed = inputComment.value.trim();
+  if (!trimmed) return;
+
   isCommenting.value = true;
+  const cleanMentions = sanitizeMentionsForPayload(trimmed, mentions.value);
 
   try {
     const res = await apiComments.create({
       goal_id: goal.value._id,
       created_by_id: myUser.value?._id,
-      comment: inputComment.value,
-      mentions: mentions.value,
+      comment: trimmed,
+      mentions: cleanMentions,
     });
 
     const createdId = res?._id ?? res?.inserted_id;
     const newComment: IComment = {
       _id: createdId,
       goal_id: goal.value._id,
-      comment: inputComment.value,
-      mentions: mentions.value,
+      comment: trimmed,
+      mentions: cleanMentions,
       created_by_id: myUser.value?._id,
       created_by: myUser.value as IUser,
       created_at: new Date(),
@@ -217,7 +219,8 @@ const onDeleteComment = async (comment: IComment) => {
 };
 
 const onEnter = (e: KeyboardEvent) => {
-  if (e.shiftKey) return;
+  if (e.key !== 'Enter') return;
+  if (e.shiftKey || isShowSuggestions.value) return;
   e.preventDefault();
   onComment();
 };
@@ -268,7 +271,8 @@ const onEnter = (e: KeyboardEvent) => {
                     <router-link
                       v-if="t.type === 'mention' && t.link"
                       :to="t.link"
-                      class="text-blue-600"
+                      data-cy="mention-link"
+                      class="text-blue-600 hover:underline"
                       @click="closeModal"
                     >
                       {{ t.text }}
@@ -316,20 +320,20 @@ const onEnter = (e: KeyboardEvent) => {
           class="flex gap-2 mt-4"
           @submit.prevent="onComment"
         >
-          <base-mention
+          <mention-input
             v-model="inputComment"
             class="flex-1"
             placeholder="Add a comment..."
             :options="{ '@': userOptions }"
             :loading="isMentionLoading"
             autofocus
+            @show-suggestions="isShowSuggestions = $event"
             @update:mentions="mentions = $event"
             @search="onSearchMention"
-            @keydown="onTypingComment"
-            @keydown.enter="onEnter"
+            @keydown="onEnter"
           />
 
-          <base-button type="submit" variant="text" color="primary">
+          <base-button type="submit" variant="text" color="primary" data-cy="post-comment-btn">
             <span class="text-xs">POST</span>
           </base-button>
         </form>
