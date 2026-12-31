@@ -5,6 +5,8 @@ export interface IGoalComment {
   _id?: string
   goal_id?: string
   parent_id?: string
+  progress_id?: string
+  progress?: IGoalProgress | null
   comment?: string
   mentions?: {
     _id: string

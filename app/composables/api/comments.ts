@@ -1,9 +1,12 @@
 import type { IPagination } from '~/types/global';
+import type { IGoalProgress } from './goals';
 
 export interface IComment {
   _id?: string
   goal_id?: string
   parent_id?: string // null = top level comment
+  progress_id?: string
+  progress?: IGoalProgress | null
   comment?: string
   mentions?: {
     _id: string

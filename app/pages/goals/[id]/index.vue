@@ -12,6 +12,13 @@ const { user: myUser } = useAuth();
 const apiGoals = useApiGoals();
 const route = useRoute();
 
+const initialCommentsOpen = computed(() => route.query.open_comments === '1');
+const initialProgressId = computed(() =>
+  typeof route.query.progress_id === 'string' && route.query.progress_id.trim()
+    ? route.query.progress_id.trim()
+    : undefined,
+);
+
 const { data: goals } = await apiGoals.retrieveAllReactive({
   sort: '-created_at',
   filter: { _id: route.params.id },
@@ -41,7 +48,12 @@ useSeoMeta({
     <div class="max-w-lg h-full mx-auto pb-20">
       <template v-if="goals?.data?.length">
         <div v-for="goal in goals?.data" :key="goal._id">
-          <card-goal :goal="goal" @deleted="onGoalDeleted" />
+          <card-goal
+            :goal="goal"
+            :initial-comments-open="initialCommentsOpen"
+            :initial-progress-id="initialProgressId"
+            @deleted="onGoalDeleted"
+          />
         </div>
       </template>
       <template v-else>

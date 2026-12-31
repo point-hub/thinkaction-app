@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { IGoal } from '~/composables/api/goals';
+import type { IGoal, IGoalProgress } from '~/composables/api/goals';
 import { ref, computed, watch } from 'vue';
 import { useApiComments, type IComment } from '~/composables/api/comments';
 import { useApiUsers } from '~/composables/api/users';
@@ -10,6 +10,15 @@ import { sanitizeMentionsForPayload, useMentionTokens } from '~/composables/ment
  * ===================== */
 const goal = defineModel<IGoal>('goal');
 const isOpen = defineModel<boolean>('isOpen', { default: false });
+const activeProgressId = defineModel<string | null>('progressId', { default: null });
+
+const resolveProgress = (progressId?: string | null, fallback?: IGoalProgress | null) => {
+  if (fallback) return fallback;
+  if (!progressId) return undefined;
+  return goal.value?.progress?.find(p => p._id === progressId);
+};
+
+const activeProgress = computed(() => resolveProgress(activeProgressId.value));
 
 const apiComments = useApiComments();
 const { user: myUser } = useAuth();
@@ -158,12 +167,16 @@ const onComment = async () => {
   isCommenting.value = true;
   const cleanMentions = sanitizeMentionsForPayload(trimmed, mentions.value);
 
+  const progressIdToAttach = activeProgressId.value;
+  const attachedProgress = resolveProgress(progressIdToAttach);
+
   try {
     const res = await apiComments.create({
       goal_id: goal.value._id,
       created_by_id: myUser.value?._id,
       comment: trimmed,
       mentions: cleanMentions,
+      ...(progressIdToAttach ? { progress_id: progressIdToAttach } : {}),
     });
 
     const createdId = res?._id ?? res?.inserted_id;
@@ -172,16 +185,31 @@ const onComment = async () => {
       goal_id: goal.value._id,
       comment: trimmed,
       mentions: cleanMentions,
+      ...(progressIdToAttach ? { progress_id: progressIdToAttach, progress: attachedProgress ?? null } : {}),
       created_by_id: myUser.value?._id,
       created_by: myUser.value as IUser,
       created_at: new Date(),
     };
 
     comments.value.data.unshift(newComment);
+    goal.value.comments.unshift({
+      _id: createdId,
+      goal_id: goal.value._id,
+      comment: trimmed,
+      mentions: cleanMentions,
+      ...(progressIdToAttach ? { progress_id: progressIdToAttach, progress: attachedProgress ?? null } : {}),
+      created_by_id: myUser.value?._id,
+      created_by: myUser.value as IUser,
+      created_at: new Date(),
+    });
+    if (goal.value.comments.length > 2) {
+      goal.value.comments.length = 2;
+    }
     goal.value.total_comments++;
 
     inputComment.value = '';
     mentions.value = [];
+    activeProgressId.value = null;
   } finally {
     isCommenting.value = false;
   }
@@ -287,6 +315,27 @@ const onEnter = (e: KeyboardEvent) => {
                   {{ timeAgo(comments.data[index]?.created_at) }}
                 </client-only>
               </span>
+
+              <div
+                v-if="resolveProgress(comments.data[index]?.progress_id, comments.data[index]?.progress)"
+                data-cy="comment-progress-embed"
+                class="mt-1.5 p-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center gap-2"
+              >
+                <img
+                  v-if="resolveProgress(comments.data[index]?.progress_id, comments.data[index]?.progress)?.thumbnail_url || resolveProgress(comments.data[index]?.progress_id, comments.data[index]?.progress)?.media_url"
+                  :src="resolveProgress(comments.data[index]?.progress_id, comments.data[index]?.progress)?.thumbnail_url || resolveProgress(comments.data[index]?.progress_id, comments.data[index]?.progress)?.media_url"
+                  alt="Progress thumbnail"
+                  class="w-12 h-12 rounded object-cover shrink-0"
+                >
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs text-slate-700 line-clamp-2">
+                    {{ resolveProgress(comments.data[index]?.progress_id, comments.data[index]?.progress)?.caption }}
+                  </p>
+                  <p class="text-[11px] text-slate-400">
+                    {{ dateProgress(resolveProgress(comments.data[index]?.progress_id, comments.data[index]?.progress)?.created_at) }}
+                  </p>
+                </div>
+              </div>
             </div>
 
             <button
@@ -312,6 +361,32 @@ const onEnter = (e: KeyboardEvent) => {
           >
             No more comments
           </div>
+        </div>
+
+        <!-- Draft Progress Embed Banner -->
+        <div
+          v-if="myUser && activeProgress"
+          data-cy="comment-progress-draft-embed"
+          class="mt-2 p-2 rounded-lg bg-indigo-50 border border-indigo-200 flex items-center gap-2"
+        >
+          <img
+            v-if="activeProgress.thumbnail_url || activeProgress.media_url"
+            :src="activeProgress.thumbnail_url || activeProgress.media_url"
+            alt="Progress thumbnail"
+            class="w-10 h-10 rounded object-cover shrink-0"
+          >
+          <div class="min-w-0 flex-1">
+            <p class="text-[11px] font-semibold text-indigo-700">Commenting on progress</p>
+            <p class="text-xs text-slate-700 line-clamp-1">{{ activeProgress.caption }}</p>
+          </div>
+          <button
+            type="button"
+            aria-label="Detach progress"
+            class="shrink-0 p-1 text-slate-400 hover:text-slate-700"
+            @click="activeProgressId = null"
+          >
+            <span class="i-lucide:x text-base" />
+          </button>
         </div>
 
         <!-- Input -->

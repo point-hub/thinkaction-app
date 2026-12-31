@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useApiGoals, type IGoal } from '~/composables/api/goals';
-import { ref, computed } from 'vue';
+import { useApiGoals, type IGoal, type IGoalProgress } from '~/composables/api/goals';
+import { ref, computed, onMounted } from 'vue';
 import { useApiCheers } from '~/composables/api/cheers';
 import { useApiComments } from '~/composables/api/comments';
 import { useApiUsers } from '~/composables/api/users';
@@ -8,6 +8,11 @@ import { sanitizeMentionsForPayload, useMentionTokens } from '~/composables/ment
 
 const config = useRuntimeConfig();
 const appBaseURL = config.public.appBase;
+
+const props = defineProps<{
+  initialCommentsOpen?: boolean
+  initialProgressId?: string
+}>();
 
 const goal = defineModel<IGoal>('goal');
 
@@ -77,8 +82,21 @@ const deleteGoal = async () => {
  * Comments Section
  */
 const isCommentsModalOpen = ref(false);
+const selectedProgressId = ref<string | null>(props.initialProgressId ?? null);
 const inputComment = ref('');
 const isCommenting = ref(false);
+
+const resolveProgress = (progressId?: string, fallback?: IGoalProgress | null) => {
+  if (fallback) return fallback;
+  if (!progressId) return undefined;
+  return goal.value?.progress?.find(p => p._id === progressId);
+};
+
+onMounted(() => {
+  if (props.initialCommentsOpen) {
+    isCommentsModalOpen.value = true;
+  }
+});
 
 type Trigger = '@' | '#'
 
@@ -446,6 +464,27 @@ const isWithin7Days = (createdAt: string | Date) => {
               <span class="text-xs text-slate-400">
                 <client-only>{{ timeAgo(goal?.comments[index]?.created_at) }}</client-only>
               </span>
+
+              <div
+                v-if="resolveProgress(goal?.comments[index]?.progress_id, goal?.comments[index]?.progress)"
+                data-cy="comment-progress-embed"
+                class="mt-1.5 p-2 rounded-lg bg-slate-50 border border-slate-200 flex items-center gap-2 max-w-full"
+              >
+                <img
+                  v-if="resolveProgress(goal?.comments[index]?.progress_id, goal?.comments[index]?.progress)?.thumbnail_url || resolveProgress(goal?.comments[index]?.progress_id, goal?.comments[index]?.progress)?.media_url"
+                  :src="resolveProgress(goal?.comments[index]?.progress_id, goal?.comments[index]?.progress)?.thumbnail_url || resolveProgress(goal?.comments[index]?.progress_id, goal?.comments[index]?.progress)?.media_url"
+                  alt="Progress thumbnail"
+                  class="w-10 h-10 rounded object-cover shrink-0"
+                >
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs text-slate-700 line-clamp-2">
+                    {{ resolveProgress(goal?.comments[index]?.progress_id, goal?.comments[index]?.progress)?.caption }}
+                  </p>
+                  <p class="text-[11px] text-slate-400">
+                    {{ dateProgress(resolveProgress(goal?.comments[index]?.progress_id, goal?.comments[index]?.progress)?.created_at) }}
+                  </p>
+                </div>
+              </div>
             </div>
             <button
               v-if="canDeleteComment(goal?.comments[index])"
@@ -488,7 +527,11 @@ const isWithin7Days = (createdAt: string | Date) => {
       </div>
     </div>
 
-    <goal-comments v-model:goal="goal" v-model:is-open="isCommentsModalOpen" />
+    <goal-comments
+      v-model:goal="goal"
+      v-model:is-open="isCommentsModalOpen"
+      v-model:progress-id="selectedProgressId"
+    />
     <goal-share :is-open="isSharePopupOpen" :goal-link="goalShareLink" @close="closeSharePopup" />
   </div>
 </template>
