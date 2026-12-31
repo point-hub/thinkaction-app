@@ -26,6 +26,13 @@ export interface IGoalProgress {
   created_by?: IUser
 }
 
+export interface IThumbnailSource {
+  source: 'unsplash' | 'upload'
+  unsplash_photo_id?: string
+  photographer_name?: string
+  photographer_url?: string
+}
+
 export interface IGoal {
   _id?: string
   specific?: string
@@ -35,6 +42,7 @@ export interface IGoal {
   time?: Date
   visibility?: 'public' | 'private' | 'supporters'
   thumbnail_url?: string
+  thumbnail_source?: IThumbnailSource
   status?: 'achieved' | 'in-progress' | 'failed'
   progress?: IGoalProgress[]
   // Cheers

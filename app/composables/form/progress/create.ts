@@ -16,31 +16,27 @@ export interface IFormErrors {
   thumbnail_blob: string[]
 }
 
-const defaultForm: IForm = {
+const createDefaultForm = (): IForm => ({
   goal_id: '',
   caption: '',
   media_url: '',
   media_blob: null,
   thumbnail_url: '',
   thumbnail_blob: null,
-};
+});
 
-const defaultFormErrors: IFormErrors = {
+const createDefaultFormErrors = (): IFormErrors => ({
   goal_id: [],
   caption: [],
   media_url: [],
   media_blob: [],
   thumbnail_url: [],
   thumbnail_blob: [],
-};
-
-export const useForm = () => useState<IForm>('form', () => {
-  return defaultForm;
 });
 
-export const useFormErrors = () => useState<IFormErrors>('formErrors', () => {
-  return defaultFormErrors;
-});
+export const useForm = () => useState<IForm>('progress-create-form', createDefaultForm);
+
+export const useFormErrors = () => useState<IFormErrors>('progress-create-form-errors', createDefaultFormErrors);
 
 export const useFormProgressCreate = () => {
   const form = useForm();
@@ -55,11 +51,11 @@ export const useFormProgressCreate = () => {
   };
 
   const resetForm = () => {
-    form.value = defaultForm;
+    form.value = createDefaultForm();
   };
 
   const resetFormErrors = () => {
-    formErrors.value = defaultFormErrors;
+    formErrors.value = createDefaultFormErrors();
   };
 
   return { form, formErrors, addThumbnail, addCaption, resetForm, resetFormErrors };

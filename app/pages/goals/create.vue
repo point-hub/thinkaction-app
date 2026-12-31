@@ -40,7 +40,7 @@ const apiBaseURL = config.public.apiBase;
 
 const postAi = (code: string) => {
   if (!form.value.specific || !form.value.measurable || !form.value.achievable || !form.value.relevant) {
-    toast('Please complete all form before continue.', { color: 'danger' });
+    toast('Please complete all form before continue', { color: 'danger' });
     return;
   }
 
@@ -121,7 +121,7 @@ const postAi = (code: string) => {
 
 const askAi = async () => {
   if (!form.value.specific || !form.value.measurable || !form.value.achievable || !form.value.relevant) {
-    toast('Please complete all form before continue.', { color: 'danger' });
+    toast('Please complete all form before continue', { color: 'danger' });
     return;
   }
 
@@ -130,7 +130,7 @@ const askAi = async () => {
 
 const onNext = () => {
   if (!form.value.specific || !form.value.measurable || !form.value.achievable || !form.value.relevant) {
-    toast('Please complete all form before continue.', { color: 'danger' });
+    toast('Please complete all form before continue', { color: 'danger' });
     return;
   }
 

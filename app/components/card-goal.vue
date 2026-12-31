@@ -282,6 +282,30 @@ const generateMentionLink = () => {
       <div class="w-full bg-gray-200 object-cover">
         <img :src="goal?.thumbnail_url" alt="">
       </div>
+      <p
+        v-if="goal?.thumbnail_source?.source === 'unsplash' && goal?.thumbnail_source?.photographer_name"
+        data-cy="unsplash-attribution"
+        class="px-4 pt-1.5 text-[11px] text-slate-400"
+      >
+        Photo by
+        <a
+          :href="`${goal.thumbnail_source.photographer_url || 'https://unsplash.com'}${(goal.thumbnail_source.photographer_url || '').includes('?') ? '&' : '?'}utm_source=thinkaction&utm_medium=referral`"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="underline hover:text-slate-600"
+        >
+          {{ goal.thumbnail_source.photographer_name }}
+        </a>
+        on
+        <a
+          href="https://unsplash.com/?utm_source=thinkaction&utm_medium=referral"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="underline hover:text-slate-600"
+        >
+          Unsplash
+        </a>
+      </p>
 
       <div
         v-if="goal?.status === 'achieved'"
