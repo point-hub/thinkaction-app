@@ -157,17 +157,20 @@ const onComment = async () => {
   isCommenting.value = true;
 
   try {
-    await apiComments.create({
+    const res = await apiComments.create({
       goal_id: goal.value._id,
       created_by_id: myUser.value?._id,
       comment: inputComment.value,
       mentions: mentions.value,
     });
 
+    const createdId = res?._id ?? res?.inserted_id;
     const newComment: IComment = {
+      _id: createdId,
       goal_id: goal.value._id,
       comment: inputComment.value,
       mentions: mentions.value,
+      created_by_id: myUser.value?._id,
       created_by: myUser.value as IUser,
       created_at: new Date(),
     };
@@ -179,6 +182,37 @@ const onComment = async () => {
     mentions.value = [];
   } finally {
     isCommenting.value = false;
+  }
+};
+
+/* =====================
+ * Delete comment
+ * ===================== */
+const deletingCommentId = ref<string | null>(null);
+
+const canDeleteComment = (comment?: IComment) => {
+  if (!myUser.value?._id || !comment?._id) return false;
+  const authorId = comment.created_by?._id ?? comment.created_by_id;
+  return Boolean(authorId && myUser.value._id === authorId);
+};
+
+const onDeleteComment = async (comment: IComment) => {
+  if (!comment._id || !canDeleteComment(comment) || deletingCommentId.value) return;
+  deletingCommentId.value = comment._id;
+
+  try {
+    await apiComments.remove(comment._id);
+    comments.value.data = comments.value.data.filter(c => c._id !== comment._id);
+    if (goal.value) {
+      goal.value.comments = goal.value.comments.filter(c => c._id !== comment._id);
+      goal.value.total_comments = Math.max(0, (goal.value.total_comments ?? 1) - 1);
+    }
+    toast('Comment deleted.', { color: 'success' });
+  } catch (error) {
+    handleError(error);
+    toast('Unable to delete comment.', { color: 'danger' });
+  } finally {
+    deletingCommentId.value = null;
   }
 };
 
@@ -204,8 +238,8 @@ const onEnter = (e: KeyboardEvent) => {
         <!-- Header -->
         <div class="flex justify-between items-center mb-3">
           <h2 class="font-semibold text-lg">Comments</h2>
-          <button class="text-gray-500" @click="closeModal">
-            <i class="i-lucide-x" />
+          <button type="button" class="text-gray-500 hover:text-gray-800" aria-label="Close comments" @click="closeModal">
+            <span class="i-lucide:x text-xl" />
           </button>
         </div>
 
@@ -217,12 +251,13 @@ const onEnter = (e: KeyboardEvent) => {
         >
           <div
             v-for="(comment, index) in tokenizedComments"
-            :key="index"
+            :key="comments.data[index]?._id ?? index"
+            data-cy="comment-item"
             class="flex items-start gap-2"
           >
             <avatar :size="32" :user="comments.data[index]?.created_by" />
 
-            <p class="flex flex-col">
+            <div class="flex flex-col flex-1 min-w-0">
               <span class="space-x-1 text-sm">
                 <span class="font-semibold">
                   {{ comments.data[index]?.created_by?.username }}
@@ -248,7 +283,19 @@ const onEnter = (e: KeyboardEvent) => {
                   {{ timeAgo(comments.data[index]?.created_at) }}
                 </client-only>
               </span>
-            </p>
+            </div>
+
+            <button
+              v-if="canDeleteComment(comments.data[index])"
+              type="button"
+              aria-label="Delete comment"
+              data-cy="delete-comment-btn"
+              :disabled="deletingCommentId === comments.data[index]?._id"
+              class="ml-auto shrink-0 p-1 text-slate-400 hover:text-red-600 transition-colors disabled:opacity-50"
+              @click="onDeleteComment(comments.data[index]!)"
+            >
+              <span class="i-lucide:trash-2 text-base" />
+            </button>
           </div>
 
           <div v-if="isLoadingMore" class="text-center text-xs text-gray-400 py-2">

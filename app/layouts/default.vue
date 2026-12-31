@@ -47,15 +47,17 @@ const onSignout = async () => {
 };
 
 onMounted(async () => {
+  if (!authUser.value) return;
+
   notifications.value = await apiNotifications.retrieveAll({
     filter: {
-      recipient_id: authUser.value?._id,
+      recipient_id: authUser.value._id,
       is_read: false,
     },
     sort: '-created_at',
   });
 
-  if (notifications.value.data.length) {
+  if (notifications.value?.data?.length) {
     incrementUnread();
   }
 });
@@ -139,12 +141,12 @@ onMounted(async () => {
 
     <!-- Slide-Up Create Options (Mobile) -->
     <Transition name="slide-up">
-      <div v-if="showCreateMenu" class="fixed inset-0 bg-black/50 flex items-end justify-center z-50" @click.self="showCreateMenu = false">
+      <div v-if="showCreateMenu && isAuthenticated" class="fixed inset-0 bg-black/50 flex items-end justify-center z-50" @click.self="showCreateMenu = false">
         <div class="menu-panel w-full max-w-xl bg-white rounded-t-2xl">
           <div class="flex justify-between items-center mb-2 pt-4 px-4">
             <h3 class="text-sm font-semibold" />
             <button @click="showCreateMenu = false">
-              <i class="i-lucide-x" />
+              <span class="i-lucide:x" />
             </button>
           </div>
           <nuxt-link to="/goals/create" class="w-full p-4 flex flex-col items-center justify-center text-center bg-green-500 text-white" @click="showCreateMenu = false">
@@ -171,7 +173,7 @@ onMounted(async () => {
               More Options
             </h3>
             <button @click="showMenu = false">
-              <i class="i-lucide-x" />
+              <span class="i-lucide:x" />
             </button>
           </div>
           <nuxt-link v-if="isAuthenticated" to="/goals/me" class="w-full flex px-4 items-center gap-2 py-3 border-b border-blue-100 hover:bg-blue-50" @click="showMenu = false">
@@ -208,10 +210,10 @@ onMounted(async () => {
       <button @click="toggleSearchPanel">
         <div class="i-lucide:search text-3xl text-gray-700 cursor-pointer" />
       </button>
-      <button @click="showCreateMenu = true">
+      <button v-if="isAuthenticated" aria-label="Create" @click="showCreateMenu = true">
         <div class="i-proicons:add-square-multiple text-3xl" />
       </button>
-      <button @click="toggleNotificationPanel">
+      <button v-if="isAuthenticated" aria-label="Notifications" @click="toggleNotificationPanel">
         <div class="relative">
           <div class="i-lucide:bell text-3xl text-gray-700 cursor-pointer" />
           <span

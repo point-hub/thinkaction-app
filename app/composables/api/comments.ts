@@ -27,7 +27,7 @@ export const useApiComments = () => {
   const baseURL = config.public.apiBase;
 
   const create = async (payload: Partial<IComment>) => {
-    return await useApiClientFetch<IComment>('/comments', {
+    return await useApiClientFetch<IComment & { inserted_id?: string }>('/comments', {
       baseURL,
       method: 'POST',
       body: payload,

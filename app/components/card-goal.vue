@@ -130,21 +130,29 @@ const onComment = async () => {
   if (isCommenting.value) return;
   isCommenting.value = true;
 
-  if (!goal.value) return;
+  if (!goal.value) {
+    isCommenting.value = false;
+    return;
+  }
 
   try {
-    await useApiComments().create({
+    const res = await useApiComments().create({
       goal_id: goal.value?._id,
       created_by_id: myUser.value?._id,
       comment: inputComment.value,
       mentions: mentions.value,
     });
 
-    goal.value.comments.pop();
+    const createdId = res?._id ?? res?.inserted_id;
+    if (goal.value.comments.length >= 2) {
+      goal.value.comments.pop();
+    }
     goal.value.comments.unshift({
+      _id: createdId,
       goal_id: goal.value._id,
       comment: inputComment.value,
       mentions: mentions.value,
+      created_by_id: myUser.value?._id,
       created_by: myUser.value ?? undefined,
       created_at: new Date(),
     });
@@ -155,6 +163,33 @@ const onComment = async () => {
     isCommenting.value = false;
   } finally {
     isCommenting.value = false;
+  }
+};
+
+const deletingCommentId = ref<string | null>(null);
+
+const canDeleteComment = (comment?: { _id?: string; created_by_id?: string; created_by?: IUser }) => {
+  if (!myUser.value?._id || !comment?._id) return false;
+  const authorId = comment.created_by?._id ?? comment.created_by_id;
+  return Boolean(authorId && myUser.value._id === authorId);
+};
+
+const onDeleteComment = async (comment: { _id?: string; created_by_id?: string; created_by?: IUser }) => {
+  if (!comment._id || !canDeleteComment(comment) || deletingCommentId.value) return;
+  deletingCommentId.value = comment._id;
+
+  try {
+    await useApiComments().remove(comment._id);
+    if (goal.value) {
+      goal.value.comments = goal.value.comments.filter(c => c._id !== comment._id);
+      goal.value.total_comments = Math.max(0, (goal.value.total_comments ?? 1) - 1);
+    }
+    toast('Comment deleted.', { color: 'success' });
+  } catch (error) {
+    handleError(error);
+    toast('Unable to delete comment.', { color: 'danger' });
+  } finally {
+    deletingCommentId.value = null;
   }
 };
 
@@ -394,9 +429,14 @@ const generateMentionLink = () => {
         <div class="text-sm border-t border-gray-200 mt-2 flex flex-col gap-2">
           <p v-if="goal?.comments?.length || myUser" class="mt-2 text-slate-900 font-bold">Comments</p>
 
-          <div v-for="(comment, index) in tokenizedComments" :key="index" class="flex items-start gap-2">
+          <div
+            v-for="(comment, index) in tokenizedComments"
+            :key="goal?.comments[index]?._id ?? index"
+            data-cy="comment-item"
+            class="flex items-start gap-2"
+          >
             <avatar :size="24" :user="goal?.comments[index]?.created_by" />
-            <div class="flex flex-col">
+            <div class="flex flex-col flex-1 min-w-0">
               <p class="space-x-1">
                 <span class="font-semibold">{{ goal?.comments[index]?.created_by?.username }}</span>
                 <span class="text-slate-700 whitespace-pre-wrap">
@@ -415,6 +455,17 @@ const generateMentionLink = () => {
                 <client-only>{{ timeAgo(goal?.comments[index]?.created_at) }}</client-only>
               </span>
             </div>
+            <button
+              v-if="canDeleteComment(goal?.comments[index])"
+              type="button"
+              aria-label="Delete comment"
+              data-cy="delete-comment-btn"
+              :disabled="deletingCommentId === goal?.comments[index]?._id"
+              class="ml-auto shrink-0 p-1 text-slate-400 hover:text-red-600 transition-colors disabled:opacity-50"
+              @click="onDeleteComment(goal?.comments[index]!)"
+            >
+              <span class="i-lucide:trash-2 text-base" />
+            </button>
           </div>
           <p
             v-if="goal && goal.total_comments > 1"

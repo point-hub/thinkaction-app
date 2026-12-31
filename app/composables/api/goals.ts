@@ -13,6 +13,7 @@ export interface IGoalComment {
   }[]
   created_at?: Date
   updated_at?: Date
+  created_by_id?: string
   created_by?: IUser
 }
 
